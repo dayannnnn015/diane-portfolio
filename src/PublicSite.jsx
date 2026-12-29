@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import Lightbox from './Lightbox.jsx'
+import PdfPages from './PdfPages.jsx'
 import PhotoRing from './PhotoRing.jsx'
 import { contactList } from './contacts.js'
 import { calm, tilt, transition } from './motion.js'
 import Icon from './Icon.jsx'
+import ProjectArt from './ProjectArt.jsx'
 import ThemePicker from './ThemePicker.jsx'
 import { textFor } from './texts.js'
 import { cleanUrl, fileUrl, isDemo, isPdfPath, siteName } from './data.js'
@@ -23,7 +25,7 @@ function ProjectTile({ project }) {
     <div className="tile-spot" {...tilt}><Tag className="tile" {...(url ? { href: url, target: '_blank', rel: 'noopener noreferrer' } : {})}>
       {project.image_path
         ? <img className="tile-top" src={fileUrl(project.image_path)} alt="" loading="lazy" />
-        : <span className="tile-top tile-letter" aria-hidden="true">{project.title.slice(0, 1)}</span>}
+        : <ProjectArt className="tile-top" seed={project.id} />}
       <span className="tile-body">
         <strong>{project.title}</strong>
         {project.description && <span>{project.description}</span>}
@@ -34,50 +36,47 @@ function ProjectTile({ project }) {
   )
 }
 
-const FIRST = 6 // projects shown before "See more"
+const FIRST = 6 // tiles shown before "See more"
 
-function Projects({ projects, text }) {
+function TileSection({ id, title, items, text, children }) {
   const [all, setAll] = useState(false)
   const grid = useRef(null)
   const focusNew = useRef(false)
   useEffect(() => {
     if (!focusNew.current) return
     focusNew.current = false
-    grid.current.children[FIRST]?.querySelector('a')?.focus({ preventScroll: true })
+    grid.current.children[FIRST]?.querySelector('a, button')?.focus({ preventScroll: true })
   }, [all])
   const toggle = () => {
     focusNew.current = !all
     transition(() => setAll(!all))
-    if (all) document.getElementById('projects').scrollIntoView()
+    if (all) document.getElementById(id).scrollIntoView()
   }
-  return <section id="projects" className="wrap block">
-    <h2>{text('projects_title')}</h2>
-    <div className="tiles" ref={grid}>{(all ? projects : projects.slice(0, FIRST)).map((p) => <ProjectTile key={p.id} project={p} />)}</div>
-    {projects.length > FIRST && <button className="btn quiet more" aria-expanded={all} onClick={toggle}>
-      {all ? text('less_button') : `${text('more_button')} (${projects.length - FIRST})`}<Icon name={all ? 'up' : 'down'} /></button>}
+  return <section id={id} className="wrap block">
+    <h2>{title}</h2>
+    <div className="tiles" ref={grid}>{(all ? items : items.slice(0, FIRST)).map(children)}</div>
+    {items.length > FIRST && <button className="btn quiet more" aria-expanded={all} onClick={toggle}>
+      {all ? text('less_button') : `${text('more_button')} (${items.length - FIRST})`}<Icon name={all ? 'up' : 'down'} /></button>}
   </section>
 }
 
-function Certificate({ cert, onOpen }) {
+function CertificateTile({ cert, onOpen }) {
   const pdf = isPdfPath(cert.file_path)
   const src = fileUrl(cert.file_path)
-  const inside = <>
-    {cert.file_path && !pdf
-      ? <img src={src} alt="" loading="lazy" />
-      : <span className="cert-blank" aria-hidden="true">{pdf ? 'PDF' : cert.title.slice(0, 1)}</span>}
-    <span className="cert-text"><strong>{cert.title}</strong><span>{cert.issuer}</span></span>
-    <span className="cert-year">{cert.year}</span>
-    {cert.file_path && <Icon name="expand" />}
-  </>
-  const open = (e) => {
-    // Phones cannot show a PDF inside a page, so there the link opens it in its own tab.
-    if (e.ctrlKey || e.metaKey || e.shiftKey || (pdf && matchMedia('(pointer: coarse)').matches)) return
-    e.preventDefault()
-    onOpen({ src, pdf, title: cert.title, caption: [cert.title, cert.issuer, cert.year].filter(Boolean).join(', ') })
-  }
-  return <li>{cert.file_path
-    ? <a className="cert" href={src} target="_blank" rel="noopener noreferrer" onClick={open}>{inside}</a>
-    : <div className="cert">{inside}</div>}</li>
+  const Tag = cert.file_path ? 'button' : 'div'
+  const open = () => onOpen({ src, pdf, title: cert.title, caption: [cert.title, cert.issuer, cert.year].filter(Boolean).join(', ') })
+  return <div className="tile-spot" {...tilt}><Tag className="tile" {...(cert.file_path ? { type: 'button', onClick: open } : {})}>
+    <span className="tile-top cert-top">
+      {!cert.file_path ? <Icon name="award" size={72} />
+        : pdf ? <PdfPages src={src} width={720} title={`First page of ${cert.title}`} />
+          : <img src={src} alt="" loading="lazy" />}
+    </span>
+    <span className="tile-body">
+      <strong>{cert.title}</strong>
+      {(cert.issuer || cert.year) && <span>{[cert.issuer, cert.year].filter(Boolean).join(', ')}</span>}
+      {cert.file_path && <span className="tile-link">Enlarge<Icon name="expand" size={18} /></span>}
+    </span>
+  </Tag></div>
 }
 
 export default function PublicSite({ content, look, toggleMode }) {
@@ -109,12 +108,9 @@ export default function PublicSite({ content, look, toggleMode }) {
         {photos.length > 0 && <PhotoRing photos={photos} />}
       </div></div>
 
-      {projects.length > 0 && <Projects projects={projects} text={text} />}
+      {projects.length > 0 && <TileSection id="projects" title={text('projects_title')} items={projects} text={text}>{(p) => <ProjectTile key={p.id} project={p} />}</TileSection>}
 
-      {certificates.length > 0 && <section id="certificates" className="wrap block">
-        <h2>{text('certificates_title')}</h2>
-        <ul className="certs">{certificates.map((c) => <Certificate key={c.id} cert={c} onOpen={setLarge} />)}</ul>
-      </section>}
+      {certificates.length > 0 && <TileSection id="certificates" title={text('certificates_title')} items={certificates} text={text}>{(c) => <CertificateTile key={c.id} cert={c} onOpen={setLarge} />}</TileSection>}
 
       {s.resume_path && <section id="resume" className="wrap block"><div className="resume">
         <a className="paper" href={fileUrl(s.resume_path)} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">

@@ -29,6 +29,8 @@ export function applyTheme(theme, mode) {
   const colors = (THEMES[theme] || THEMES.navy)[mode]
   const root = document.documentElement
   for (const [k, v] of Object.entries(colors)) root.style.setProperty('--' + k, v)
+  root.style.background = colors.bg
+  try { localStorage.setItem('last-bg', colors.bg) } catch { /* private browsing */ }
   root.style.colorScheme = mode
   root.dataset.mode = mode
 }

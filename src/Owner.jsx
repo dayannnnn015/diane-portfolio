@@ -3,6 +3,9 @@ import Icon from './Icon.jsx'
 import { calm, transition } from './motion.js'
 import { SOCIALS, cleanPhone, findLink, kindOf } from './contacts.js'
 import { TEXTS } from './texts.js'
+import PdfPages from './PdfPages.jsx'
+import ProjectArt from './ProjectArt.jsx'
+import { DeskSkeleton } from './Skeleton.jsx'
 import ThemePicker, { FontChoices, ThemeChoices } from './ThemePicker.jsx'
 import {
   changePassword, cleanUrl, currentOwner, deleteRow, fileUrl, isDemo, isPdfPath,
@@ -94,7 +97,7 @@ export default function Owner({ content, reload, look, toggleMode }) {
     setTimeout(() => setOpening(false), 1150)
   }
 
-  if (allowed === null) return <p className="notice muted">Loading</p>
+  if (allowed === null) return <DeskSkeleton />
   const shared = { content, run, busy }
   const counts = { Photos: content.photos.length, Projects: content.projects.length, Certificates: content.certificates.length }
   return <>
@@ -272,7 +275,7 @@ function Photos({ content: { photos }, run, busy }) {
 }
 
 const KINDS = {
-  projects: { title: 'Projects', one: 'project', Label: 'Project', file: 'image_path', accept: IMAGES, fileLabel: 'Tile picture (optional)' },
+  projects: { title: 'Projects', one: 'project', Label: 'Project', file: 'image_path', accept: IMAGES, fileLabel: 'Tile picture (optional, artwork is made for you if you skip it)' },
   certificates: { title: 'Certificates', one: 'certificate', Label: 'Certificate', file: 'file_path', accept: FILES, fileLabel: 'Certificate picture or PDF (optional)' },
 }
 
@@ -284,7 +287,10 @@ function Items({ content, table, run, busy, draft }) {
   return <section className="panel wide"><div className="panel-head"><h1>{kind.title}</h1><button className="btn" onClick={() => setEditing({})}>Add {kind.one}</button></div>
     {!list.length && <p className="empty">Nothing here yet. Add your first {kind.one}.</p>}
     <ul className="rows">{list.map((x, i) => <li key={x.id} style={{ viewTransitionName: `row-${x.id}` }}>
-      {x[kind.file] && !isPdfPath(x[kind.file]) ? <img src={fileUrl(x[kind.file])} alt="" /> : <span className="row-blank" aria-hidden="true">{x.title.slice(0, 1)}</span>}
+      {table === 'projects' && !x.image_path ? <ProjectArt className="row-pic" seed={x.id} />
+        : !x[kind.file] ? <span className="row-pic"><Icon name="award" /></span>
+          : isPdfPath(x[kind.file]) ? <span className="row-pic"><PdfPages src={fileUrl(x[kind.file])} width={240} title="" /></span>
+            : <img src={fileUrl(x[kind.file])} alt="" />}
       <span className="row-text"><strong>{x.title}</strong><span>{table === 'projects' ? siteName(x.url) : [x.issuer, x.year].filter(Boolean).join(', ')}</span></span>
       {table === 'projects' && !x.published && <span className="chip">Hidden</span>}
       <MoveButtons list={list} index={i} table={table} run={run} busy={busy} name={x.title} />

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
-import { THEMES } from './themes.js'
+import { calm, transition } from './motion.js'
+import { SOCIALS, cleanPhone, findLink, kindOf } from './contacts.js'
 import { TEXTS } from './texts.js'
-import { Swatches } from './ThemePicker.jsx'
+import ThemePicker, { FontChoices, ThemeChoices } from './ThemePicker.jsx'
 import {
   changePassword, cleanUrl, currentOwner, deleteRow, fileUrl, isDemo, isPdfPath,
   removeFile, saveOrder, saveRow, saveSettings, signIn, signOut, siteName, uploadFile,
@@ -24,89 +25,177 @@ function DeleteButton({ onDelete, busy }) {
     <button type="button" className="btn small quiet" onClick={() => setAsking(false)}>Keep</button></span>
 }
 
-function Login({ onDone }) {
+// The sign in screen is a door. Signing in swings it open, signing out swings it shut.
+function Door({ onDone, opening, look }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const submit = async (e) => {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     setBusy(true); setError('')
-    try { await signIn(form.get('email'), form.get('password')); onDone() } catch (err) { setError(err.message); setBusy(false) }
+    try { await signIn(form.get('email'), form.get('password')); await onDone() } catch (err) { setError(err.message); setBusy(false) }
   }
-  if (isDemo) return <main className="login"><h1>Owner page</h1>
-    <p>This is demo mode, so there is no password yet. Changes disappear when the page reloads.</p>
-    <button className="btn" onClick={onDone}>Open the demo editor</button><a href="#/">Back to the site</a></main>
-  return <main className="login"><h1>Owner sign in</h1>
-    <form onSubmit={submit}>
-      <Field label="Email" name="email" type="email" autoComplete="username" required />
-      <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-      <p className="error" role="alert">{error}</p>
-      <button className="btn" disabled={busy}>{busy ? 'Signing in' : 'Sign in'}</button>
-    </form><a href="#/">Back to the site</a></main>
+  return <div className={opening ? 'doorway opening' : 'doorway'} inert={opening}>
+    <div className="door">
+      <span className={busy || opening ? 'knob turned' : 'knob'} aria-hidden="true" />
+      <div className="door-tools"><ThemePicker look={look} /></div>
+      <main className="door-panel">
+        <h1>{isDemo ? 'Owner page' : 'Welcome back, Diane'}</h1>
+        {isDemo && <p>This is demo mode, so there is no password. Changes disappear when the page reloads.</p>}
+        <form onSubmit={submit}>
+          {!isDemo && <><Field label="Email" name="email" type="email" autoComplete="username" required />
+            <Field label="Password" name="password" type="password" autoComplete="current-password" required /></>}
+          <p className="error" role="alert">{error}</p>
+          <button className="btn on-band" disabled={busy}>{isDemo ? 'Open the demo editor' : busy ? 'Signing in' : 'Sign in'}</button>
+        </form>
+        <a href="#/">Back to the site</a>
+      </main>
+    </div>
+  </div>
 }
 
-const TABS = ['Profile', 'Photos', 'Projects', 'Certificates', 'Resume', 'Site text', 'Settings']
+const TABS = { Overview: 'home', Profile: 'user', Photos: 'image', Projects: 'grid', Certificates: 'award', Resume: 'file', 'Site text': 'text', Preferences: 'palette' }
 
 export default function Owner({ content, reload, look, toggleMode }) {
   const { mode } = look
   const [allowed, setAllowed] = useState(null)
-  const [tab, setTab] = useState('Profile')
+  const [opening, setOpening] = useState(false)
+  const [tab, setTab] = useState('Overview')
+  const [draft, setDraft] = useState(null)
+  const [version, setVersion] = useState(0)
   const [note, setNote] = useState(null)
   const [busy, setBusy] = useState(false)
   const timer = useRef()
 
   useEffect(() => { currentOwner().then(setAllowed, () => setAllowed(false)) }, [])
 
+  // Inside the editor she always sees the site's saved look, so any trial look from the public side is dropped.
+  useEffect(() => {
+    if (allowed && (look.chosen.theme || look.chosen.font)) look.choose({ theme: null, font: null })
+  }, [allowed])
+
   // Runs one change, refreshes the content, and reports what happened.
   const run = async (work, done) => {
     clearTimeout(timer.current)
     setBusy(true); setNote(null)
     let ok = false
-    try { await work(); await reload(); setNote({ text: done }); ok = true } catch (e) { setNote({ text: e.message || 'That did not save. Try again.', bad: true }) }
+    try { await work(); await reload(); setVersion((v) => v + 1); setNote({ text: done }); ok = true } catch (e) { setNote({ text: e.message || 'That did not save. Try again.', bad: true }) }
     setBusy(false)
     if (ok) timer.current = setTimeout(() => setNote(null), 4000)
     return ok
   }
+  const show = (next, item = null) => { setDraft(item); transition(() => setTab(next)); scrollTo(0, 0) }
+  const enter = async () => {
+    await reload()
+    setTab('Overview')
+    setAllowed(true)
+    if (calm()) return
+    setOpening(true)
+    setTimeout(() => setOpening(false), 1150)
+  }
 
   if (allowed === null) return <p className="notice muted">Loading</p>
-  if (!allowed) return <Login onDone={() => { setAllowed(true); reload() }} />
-
   const shared = { content, run, busy }
+  const counts = { Photos: content.photos.length, Projects: content.projects.length, Certificates: content.certificates.length }
   return <>
-    <header className="top"><div className="wrap top-in">
-      <strong>Portfolio editor</strong>
-      <span className="top-actions">
-        <a href="#/">View site</a>
-        <button className="icon-btn" onClick={toggleMode} aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}><Icon name={mode === 'dark' ? 'sun' : 'moon'} /></button>
-        <button className="btn small quiet" onClick={async () => { await signOut(); setAllowed(false) }}>Sign out</button>
-      </span>
-    </div></header>
-    <main className="wrap editor">
-      {isDemo && <p className="demo">Demo mode. Changes disappear when the page reloads.</p>}
-      <nav className="tabs" aria-label="Editor sections">{TABS.map((t) =>
-        <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
-      {tab === 'Profile' && <Profile {...shared} />}
-      {tab === 'Photos' && <Photos {...shared} />}
-      {tab === 'Projects' && <Items {...shared} table="projects" />}
-      {tab === 'Certificates' && <Items {...shared} table="certificates" />}
-      {tab === 'Resume' && <Resume {...shared} />}
-      {tab === 'Site text' && <SiteText {...shared} />}
-      {tab === 'Settings' && <Settings {...shared} look={look} />}
-    </main>
+    {allowed && <div className="desk">
+      <header className="side">
+        <strong>{content.settings.name}</strong>
+        <nav aria-label="Editor sections">{Object.entries(TABS).map(([t, icon]) =>
+          <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => show(t)}><Icon name={icon} />{t}{counts[t] > 0 && <span className="count">{counts[t]}</span>}</button>)}</nav>
+        <div className="side-foot">
+          <a href="#/"><Icon name="open" /><span>View site</span></a>
+          <button onClick={toggleMode}><Icon name={mode === 'dark' ? 'sun' : 'moon'} /><span>{mode === 'dark' ? 'Light mode' : 'Dark mode'}</span></button>
+          <button onClick={async () => { await signOut(); setAllowed(false) }}><Icon name="left" /><span>Sign out</span></button>
+        </div>
+      </header>
+      <main className="editor">
+        {isDemo && <p className="demo">Demo mode. Changes disappear when the page reloads.</p>}
+        {tab === 'Overview' && <Overview {...shared} show={show} version={version} />}
+        {tab === 'Profile' && <Profile {...shared} />}
+        {tab === 'Photos' && <Photos {...shared} />}
+        {tab === 'Projects' && <Items key="projects" {...shared} table="projects" draft={draft} />}
+        {tab === 'Certificates' && <Items key="certificates" {...shared} table="certificates" />}
+        {tab === 'Resume' && <Resume {...shared} />}
+        {tab === 'Site text' && <SiteText {...shared} />}
+        {tab === 'Preferences' && <Preferences {...shared} look={look} />}
+      </main>
+    </div>}
+    {(!allowed || opening) && <Door onDone={enter} opening={opening} look={look} />}
     <div className="toast-area" role="status">{note && <p className={note.bad ? 'toast bad' : 'toast'}>{note.text}</p>}</div>
   </>
 }
 
+// The real public site, shrunk to fit. It refreshes after each saved change.
+function MiniSite({ version }) {
+  const box = useRef(null)
+  const [scale, setScale] = useState(0)
+  useEffect(() => {
+    const watch = new ResizeObserver(([entry]) => setScale(entry.contentRect.width / 1280))
+    watch.observe(box.current)
+    return () => watch.disconnect()
+  }, [])
+  return <a ref={box} className="mini" href="#/" aria-label="View site">
+    <iframe key={version} src={location.pathname + '?preview'} style={{ transform: `scale(${scale})` }} title="Preview of the public site" tabIndex={-1} inert /></a>
+}
+
+function Overview({ content, show, version }) {
+  const { settings: s, photos, projects, certificates } = content
+  const [error, setError] = useState('')
+  const steps = [
+    ['Add your role or course', s.headline, 'Profile'], ['Write an introduction', s.about, 'Profile'],
+    ['Add an email or a link', s.email || s.links?.length, 'Profile'], ['Add two or more photos for the 3D ring', photos.length > 1, 'Photos'],
+    ['Add a project', projects.length, 'Projects'], ['Add a certificate', certificates.length, 'Certificates'], ['Upload your resume', s.resume_path, 'Resume'],
+  ]
+  const left = steps.filter(([, done]) => !done)
+  const quickAdd = (e) => {
+    e.preventDefault()
+    const url = cleanUrl(new FormData(e.currentTarget).get('url'))
+    if (!url) return setError('Paste a full web address, such as https://example.com')
+    show('Projects', { url })
+  }
+  return <div className="overview">
+    <h1>Hello, {s.name.split(' ')[0]}</h1>
+    <form className="quick" onSubmit={quickAdd}>
+      <Field label="Add a project" name="url" placeholder="Paste the project URL" inputMode="url" />
+      <button className="btn">Continue</button>
+      <p className="error" role="alert">{error}</p>
+    </form>
+    <div className={isDemo ? 'overview-cols one' : 'overview-cols'}>
+      <section><h2>{left.length ? 'Finish your site' : 'Your site is complete'}</h2>
+        <p className="muted">{left.length ? `${steps.length - left.length} of ${steps.length} done` : 'Every section has something in it.'}</p>
+        <div className="meter" aria-hidden="true"><i style={{ width: `${((steps.length - left.length) / steps.length) * 100}%` }} /></div>
+        <ul className="todo">{left.map(([label, , to]) => <li key={label}><button onClick={() => show(to)}>{label}<Icon name="right" /></button></li>)}</ul>
+      </section>
+      {!isDemo && <section><h2>What visitors see</h2>
+        <MiniSite version={version} /></section>}
+    </div>
+  </div>
+}
+
 function Profile({ content: { settings: s }, run, busy }) {
   const [error, setError] = useState('')
-  const [links, setLinks] = useState(() => (s.links || []).map((l) => ({ ...l, key: crypto.randomUUID() })))
+  const [links, setLinks] = useState(() => (s.links || []).filter((l) => !kindOf(l)).map((l) => ({ ...l, key: crypto.randomUUID() })))
   const change = (key, patch) => setLinks(links.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const submit = (e) => {
     e.preventDefault()
     const v = {}
     for (const key of ['name', 'headline', 'about', 'email']) v[key] = new FormData(e.currentTarget).get(key).trim()
-    v.links = links.filter((l) => l.label.trim() || l.url.trim()).map((l) => ({ label: l.label.trim(), url: cleanUrl(l.url) }))
-    if (v.links.some((l) => !l.label || !l.url)) return setError('Each link needs a name and a valid web address.')
+    const form = new FormData(e.currentTarget)
+    v.links = []
+    const phone = form.get('phone').trim()
+    if (phone) {
+      if (!cleanPhone(phone)) return setError('The contact number should have 7 to 15 digits, such as 0917 123 4567.')
+      v.links.push({ kind: 'phone', label: 'Contact number', url: phone })
+    }
+    for (const { kind, label } of SOCIALS) {
+      const url = cleanUrl(form.get(kind))
+      if (url === null) return setError(`The ${label} link is not a full web address. Copy it from your browser's address bar.`)
+      if (url) v.links.push({ kind, label, url })
+    }
+    const others = links.filter((l) => l.label.trim() || l.url.trim()).map((l) => ({ label: l.label.trim(), url: cleanUrl(l.url) }))
+    if (others.some((l) => !l.label || !l.url)) return setError('Each extra link needs a name and a valid web address.')
+    v.links.push(...others)
     setError('')
     run(() => saveSettings(v), 'Profile saved')
   }
@@ -114,8 +203,12 @@ function Profile({ content: { settings: s }, run, busy }) {
     <Field label="Name" name="name" defaultValue={s.name} maxLength={80} required />
     <Field label="Role or course" name="headline" defaultValue={s.headline} maxLength={120} />
     <Field label="Introduction" name="about" defaultValue={s.about} area rows={4} maxLength={600} />
-    <Field label="Public email" name="email" type="email" defaultValue={s.email} hint="Visitors can see this. Leave it blank to hide it." />
-    <fieldset className="links"><legend>Links</legend>
+    <h2>Contact and social</h2>
+    <p className="muted">These appear in the footer for everyone. Leave a box blank to hide it.</p>
+    <Field label="Gmail" name="email" type="email" defaultValue={s.email} placeholder="you@gmail.com" />
+    <Field label="Contact number" name="phone" type="tel" defaultValue={findLink(s.links, 'phone')?.url} placeholder="0917 123 4567" />
+    {SOCIALS.map(({ kind, label }) => <Field key={kind} label={label} name={kind} defaultValue={findLink(s.links, kind)?.url} placeholder={`Paste your ${label} link`} inputMode="url" />)}
+    <fieldset className="links"><legend>Other links</legend>
       {links.map((l, i) => <div className="link-row" key={l.key}>
         <input value={l.label} onChange={(e) => change(l.key, { label: e.target.value })} placeholder="Name" aria-label={`Link ${i + 1} name`} maxLength={40} />
         <input value={l.url} onChange={(e) => change(l.key, { url: e.target.value })} placeholder="Paste the URL" aria-label={`Link ${i + 1} address`} inputMode="url" />
@@ -130,6 +223,7 @@ function SiteText({ content: { settings: s }, run, busy }) {
   const submit = (e) => {
     e.preventDefault()
     const texts = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+    if (s.texts?.font) texts.font = s.texts.font
     run(() => saveSettings({ texts }), 'Site text saved')
   }
   return <form className="panel" onSubmit={submit}><h1>Site text</h1>
@@ -139,40 +233,41 @@ function SiteText({ content: { settings: s }, run, busy }) {
     <button className="btn" disabled={busy}>Save site text</button></form>
 }
 
-function MoveButtons({ list, index, table, run, busy, name }) {
+function MoveButtons({ across, list, index, table, run, busy, name }) {
   const move = (step) => {
     const ids = list.map((x) => x.id)
     ;[ids[index], ids[index + step]] = [ids[index + step], ids[index]]
     run(() => saveOrder(table, ids), 'Order saved')
   }
   return <span className="moves">
-    <button className="icon-btn" disabled={busy || index === 0} onClick={() => move(-1)} aria-label={`Move ${name} earlier`}><Icon name="up" /></button>
-    <button className="icon-btn" disabled={busy || index === list.length - 1} onClick={() => move(1)} aria-label={`Move ${name} later`}><Icon name="down" /></button></span>
+    <button className="icon-btn" disabled={busy || index === 0} onClick={() => move(-1)} aria-label={`Move ${name} earlier`}><Icon name={across ? 'left' : 'up'} /></button>
+    <button className="icon-btn" disabled={busy || index === list.length - 1} onClick={() => move(1)} aria-label={`Move ${name} later`}><Icon name={across ? 'right' : 'down'} /></button></span>
 }
 
 const nextSort = (list) => Math.max(-1, ...list.map((x) => x.sort ?? 0)) + 1
 
 function Photos({ content: { photos }, run, busy }) {
-  const add = (e) => {
-    const files = [...e.target.files]
-    e.target.value = ''
-    if (!files.length) return
+  const [over, setOver] = useState(false)
+  const add = (files) => {
+    if (!files.length || busy) return
     run(async () => {
       let sort = nextSort(photos)
       for (const file of files) await saveRow('photos', { image_path: await uploadFile(file, 'photos'), caption: '', sort: sort++ })
     }, files.length === 1 ? 'Photo added' : `${files.length} photos added`)
   }
-  return <section className="panel wide"><div className="panel-head"><h1>Carousel photos</h1>
-    <label className={'btn file-btn' + (busy ? ' off' : '')}>Add photos<input type="file" accept={IMAGES} multiple onChange={add} disabled={busy} /></label></div>
-    <p className="muted">The carousel shows them in this order. Upright photos fill the frame best.</p>
-    {!photos.length && <p className="empty">No photos yet. Add one to start the carousel.</p>}
-    <ul className="rows">{photos.map((p, i) => <li key={p.id}>
+  const drop = (e) => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))) }
+  return <section className="panel wide"><h1>Photos</h1>
+    <label className={'drop' + (over ? ' over' : '') + (busy ? ' off' : '')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
+      <Icon name="image" size={28} /><strong>{busy ? 'Saving' : 'Add photos'}</strong><span>Choose files or drop them here. Upright photos fit the ring best.</span>
+      <input type="file" accept={IMAGES} multiple disabled={busy} onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; add(files) }} /></label>
+    {photos.length === 1 && <p className="muted">Add one more photo to turn on the 3D ring.</p>}
+    <ul className="photo-grid">{photos.map((p, i) => <li key={p.id} style={{ viewTransitionName: `row-${p.id}` }}>
       <img src={fileUrl(p.image_path)} alt="" />
       <form className="caption" onSubmit={(e) => { e.preventDefault(); const caption = new FormData(e.currentTarget).get('caption'); run(() => saveRow('photos', { id: p.id, caption }), 'Caption saved') }}>
         <input name="caption" defaultValue={p.caption} placeholder="Add a caption" aria-label={`Caption for photo ${i + 1}`} maxLength={140} />
-        <button className="btn small quiet" disabled={busy}>Save caption</button></form>
-      <MoveButtons list={photos} index={i} table="photos" run={run} busy={busy} name={`photo ${i + 1}`} />
-      <DeleteButton busy={busy} onDelete={() => run(async () => { await deleteRow('photos', p.id); await removeFile(p.image_path) }, 'Photo deleted')} />
+        <button className="btn small quiet" disabled={busy}>Save</button></form>
+      <div className="photo-tools"><MoveButtons across list={photos} index={i} table="photos" run={run} busy={busy} name={`photo ${i + 1}`} />
+        <DeleteButton busy={busy} onDelete={() => run(async () => { await deleteRow('photos', p.id); await removeFile(p.image_path) }, 'Photo deleted')} /></div>
     </li>)}</ul></section>
 }
 
@@ -181,14 +276,14 @@ const KINDS = {
   certificates: { title: 'Certificates', one: 'certificate', Label: 'Certificate', file: 'file_path', accept: FILES, fileLabel: 'Certificate picture or PDF (optional)' },
 }
 
-function Items({ content, table, run, busy }) {
-  const [editing, setEditing] = useState(null)
+function Items({ content, table, run, busy, draft }) {
+  const [editing, setEditing] = useState(draft || null)
   const list = content[table]
   const kind = KINDS[table]
   if (editing) return <ItemForm table={table} kind={kind} item={editing} sort={nextSort(list)} run={run} busy={busy} onClose={() => setEditing(null)} />
   return <section className="panel wide"><div className="panel-head"><h1>{kind.title}</h1><button className="btn" onClick={() => setEditing({})}>Add {kind.one}</button></div>
     {!list.length && <p className="empty">Nothing here yet. Add your first {kind.one}.</p>}
-    <ul className="rows">{list.map((x, i) => <li key={x.id}>
+    <ul className="rows">{list.map((x, i) => <li key={x.id} style={{ viewTransitionName: `row-${x.id}` }}>
       {x[kind.file] && !isPdfPath(x[kind.file]) ? <img src={fileUrl(x[kind.file])} alt="" /> : <span className="row-blank" aria-hidden="true">{x.title.slice(0, 1)}</span>}
       <span className="row-text"><strong>{x.title}</strong><span>{table === 'projects' ? siteName(x.url) : [x.issuer, x.year].filter(Boolean).join(', ')}</span></span>
       {table === 'projects' && !x.published && <span className="chip">Hidden</span>}
@@ -225,8 +320,8 @@ function ItemForm({ table, kind, item, sort, run, busy, onClose }) {
     if (ok) onClose()
   }
   return <form className="panel" onSubmit={submit}><h1>{item.id ? 'Edit' : 'Add'} {kind.one}</h1>
-    {isProject && <Field label="Project link" name="url" defaultValue={item.url} placeholder="Paste the URL here" inputMode="url" autoFocus required />}
-    <Field label="Title" name="title" defaultValue={item.title} maxLength={100} required />
+    {isProject && <Field label="Project link" name="url" defaultValue={item.url} placeholder="Paste the URL here" inputMode="url" autoFocus={!item.url} required />}
+    <Field label="Title" name="title" defaultValue={item.title} autoFocus={Boolean(item.url && !item.id)} maxLength={100} required />
     {isProject ? <>
       <Field label="Description" name="description" defaultValue={item.description} area rows={3} maxLength={300} />
       <Field label="Tags" name="tags" defaultValue={item.tags} hint="Separate them with commas." maxLength={120} />
@@ -263,7 +358,7 @@ function Resume({ content: { settings: s }, run, busy }) {
     </div></section>
 }
 
-function Settings({ content: { settings: s }, run, busy, look }) {
+function Preferences({ content: { settings: s }, run, busy, look }) {
   const [error, setError] = useState('')
   const setPassword = (e) => {
     e.preventDefault()
@@ -274,11 +369,12 @@ function Settings({ content: { settings: s }, run, busy, look }) {
     run(() => changePassword(v.password), 'Password changed').then((ok) => ok && form.reset())
   }
   return <>
-    <section className="panel wide"><h1>Color theme</h1>
-      <p className="muted">This is the site's main theme. Visitors see it first, and can try the others for themselves.</p>
-      <div className="themes">{Object.entries(THEMES).map(([id, th]) =>
-        <button key={id} className="theme" aria-pressed={s.theme === id} disabled={busy} onClick={() => { look.choose({ theme: null }); run(() => saveSettings({ theme: id }), `${th.name} applied`) }}>
-          <Swatches theme={id} />{th.name}</button>)}</div>
+    <section className="panel wide"><h1>Preferences</h1>
+      <p className="muted">What you pick here is saved and becomes the look of the whole site, for every visitor.</p>
+      <h2>Color</h2>
+      <div className="themes"><ThemeChoices value={s.theme} disabled={busy} onPick={(theme, name) => run(() => saveSettings({ theme }), `${name} applied`)} /></div>
+      <h2>Font</h2>
+      <div className="themes"><FontChoices value={s.texts?.font || 'redhat'} disabled={busy} onPick={(font, name) => run(() => saveSettings({ texts: { ...s.texts, font } }), `${name} applied`)} /></div>
       <fieldset><legend>What new visitors see first</legend>{[['light', 'Light mode'], ['dark', 'Dark mode'], ['system', 'Match their device']].map(([v, label]) =>
         <label className="check" key={v}><input type="radio" name="mode" checked={s.default_mode === v} disabled={busy} onChange={() => { look.choose({ mode: null }); run(() => saveSettings({ default_mode: v }), 'Starting mode saved') }} />{label}</label>)}
         <p className="muted">Visitors can still switch between light and dark.</p></fieldset></section>

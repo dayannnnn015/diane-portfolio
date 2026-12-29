@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { OWNER_PATH } from './config.js'
 import { badKey, loadContent } from './data.js'
+import { transition } from './motion.js'
+import { FONTS, applyFont } from './fonts.js'
 import { THEMES, applyTheme } from './themes.js'
 import PublicSite from './PublicSite.jsx'
 import Owner from './Owner.jsx'
 
-const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
+const isPreview = location.search === '?preview' // the small preview on the owner page
+const read = (key) => { if (isPreview) return null; try { return localStorage.getItem(key) } catch { return null } }
 const keep = (key, value) => { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key) } catch { /* private browsing */ } }
 const onOwnerPage = () => location.hash === '#/' + OWNER_PATH
 
@@ -13,10 +16,16 @@ export default function App() {
   const [content, setContent] = useState(null)
   const [error, setError] = useState('')
   const [owner, setOwner] = useState(onOwnerPage)
-  const [chosen, setChosen] = useState(() => ({ theme: read('theme'), mode: read('mode') }))
+  const [chosen, setChosen] = useState(() => ({ theme: read('theme'), mode: read('mode'), font: read('font') }))
 
   const reload = useCallback(async () => {
-    try { setContent(await loadContent()); setError('') } catch (e) { setError(e.message || 'Unknown error') }
+    try {
+      const next = await loadContent()
+      // On the owner page, saved changes slide into place.
+      if (onOwnerPage()) await transition(() => setContent(next))
+      else setContent(next)
+      setError('')
+    } catch (e) { setError(e.message || 'Unknown error') }
   }, [])
   useEffect(() => { if (!badKey) reload() }, [reload])
   useEffect(() => {
@@ -30,20 +39,22 @@ export default function App() {
   const settings = content?.settings
   const preferred = settings?.default_mode || 'light'
   const siteTheme = THEMES[settings?.theme] ? settings.theme : 'navy'
-  // The owner page always shows the saved site theme, so what she picks is what she sees.
-  const theme = !owner && THEMES[chosen.theme] ? chosen.theme : siteTheme
+  const siteFont = FONTS[settings?.texts?.font] ? settings.texts.font : 'redhat'
+  const font = FONTS[chosen.font] ? chosen.font : siteFont
+  const theme = THEMES[chosen.theme] ? chosen.theme : siteTheme
   const mode = chosen.mode || (preferred === 'system'
     ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preferred)
-  useEffect(() => { applyTheme(theme, mode) }, [theme, mode])
+  useLayoutEffect(() => { applyTheme(theme, mode) }, [theme, mode])
+  useLayoutEffect(() => { applyFont(font) }, [font])
   const title = settings?.texts?.tab_title || settings?.name
   useEffect(() => { if (title) document.title = title }, [title])
 
   const choose = (patch) => {
-    setChosen((was) => ({ ...was, ...patch }))
+    transition(() => setChosen((was) => ({ ...was, ...patch })), 'wipe')
     for (const [key, value] of Object.entries(patch)) keep(key, value)
   }
   const toggleMode = () => choose({ mode: mode === 'dark' ? 'light' : 'dark' })
-  const look = { theme, mode, choose, changed: Boolean(chosen.theme || chosen.mode) }
+  const look = { theme, mode, font, chosen, choose, changed: Boolean(chosen.theme || chosen.mode || chosen.font) }
 
   if (badKey) return <p className="notice">A secret key is in src/config.js. Remove it, replace that key in Supabase, then use the publishable key.</p>
   if (!content) return error

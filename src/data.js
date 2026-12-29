@@ -60,12 +60,12 @@ export async function saveOrder(table, ids) {
 }
 
 // Shrinks photos before upload. Redrawing also removes hidden details such as GPS location.
-async function preparePhoto(file) {
+async function preparePhoto(file, longest) {
   let bitmap
   try { bitmap = await createImageBitmap(file) } catch {
     throw new Error('This picture could not be read. Use a JPG, PNG or WebP file.')
   }
-  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height))
+  const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
@@ -78,7 +78,7 @@ async function preparePhoto(file) {
 
 export async function uploadFile(file, folder) {
   const isPdf = file.type === 'application/pdf'
-  const body = isPdf ? file : await preparePhoto(file)
+  const body = isPdf ? file : await preparePhoto(file, folder === 'certificates' ? 2800 : 1800)
   if (body.size > 10 * 1024 * 1024) throw new Error('This file is over 10 MB. Choose a smaller one.')
   if (isDemo) return URL.createObjectURL(body) + (isPdf ? '#pdf' : '')
   const path = `${folder}/${crypto.randomUUID()}.${isPdf ? 'pdf' : 'jpg'}`

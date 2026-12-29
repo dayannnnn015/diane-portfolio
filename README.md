@@ -42,4 +42,4 @@ Everything you upload is public, including files used by a hidden project if som
 
 ## Change colors
 
-Pick the site's main theme on the owner page under Settings. Visitors see it first. They can try other themes with the palette button, which only changes their own view. To add a new one, copy a block in `src/themes.js`.
+Pick the site's main theme on the owner page under Preferences. Visitors see it first. They can try other colors and fonts with the palette button, which only changes their own view. To add a new one, copy a block in `src/themes.js`.

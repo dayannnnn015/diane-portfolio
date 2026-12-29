@@ -4,6 +4,8 @@ export const TEXTS = {
   projects_button: ['Projects button', 'View projects'],
   resume_button: ['Resume button', 'See resume'],
   projects_title: ['Projects heading', 'Projects'],
+  more_button: ['See more button', 'See more'],
+  less_button: ['See less button', 'See less'],
   certificates_title: ['Certificates heading', 'Certificates'],
   resume_title: ['Resume heading', 'Resume'],
   resume_text: ['Resume description', 'Education, experience and skills in one PDF.'],

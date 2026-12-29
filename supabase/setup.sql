@@ -60,21 +60,45 @@ create table if not exists public.certificates (
 );
 
 -- Everyone may read. Only the owner may change anything.
-do $$
-declare t text;
-begin
-  foreach t in array array['settings', 'photos', 'projects', 'certificates'] loop
-    execute format('alter table public.%I enable row level security', t);
-    execute format('revoke all on public.%I from anon, authenticated', t);
-    execute format('grant select on public.%I to anon, authenticated', t);
-    execute format('grant insert, update, delete on public.%I to authenticated', t);
-    execute format('drop policy if exists "read" on public.%I', t);
-    execute format('drop policy if exists "owner changes" on public.%I', t);
-    execute format('create policy "read" on public.%I for select to anon, authenticated using (%s)', t,
-      case when t = 'projects' then 'published or (select public.is_owner())' else 'true' end);
-    execute format('create policy "owner changes" on public.%I for all to authenticated using ((select public.is_owner())) with check ((select public.is_owner()))', t);
-  end loop;
-end $$;
+alter table public.settings enable row level security;
+revoke all on public.settings from anon, authenticated;
+grant select on public.settings to anon, authenticated;
+grant insert, update, delete on public.settings to authenticated;
+drop policy if exists "read" on public.settings;
+drop policy if exists "owner changes" on public.settings;
+create policy "read" on public.settings for select to anon, authenticated using (true);
+create policy "owner changes" on public.settings for all to authenticated
+using ((select public.is_owner())) with check ((select public.is_owner()));
+
+alter table public.photos enable row level security;
+revoke all on public.photos from anon, authenticated;
+grant select on public.photos to anon, authenticated;
+grant insert, update, delete on public.photos to authenticated;
+drop policy if exists "read" on public.photos;
+drop policy if exists "owner changes" on public.photos;
+create policy "read" on public.photos for select to anon, authenticated using (true);
+create policy "owner changes" on public.photos for all to authenticated
+using ((select public.is_owner())) with check ((select public.is_owner()));
+
+alter table public.projects enable row level security;
+revoke all on public.projects from anon, authenticated;
+grant select on public.projects to anon, authenticated;
+grant insert, update, delete on public.projects to authenticated;
+drop policy if exists "read" on public.projects;
+drop policy if exists "owner changes" on public.projects;
+create policy "read" on public.projects for select to anon, authenticated using (published or (select public.is_owner()));
+create policy "owner changes" on public.projects for all to authenticated
+using ((select public.is_owner())) with check ((select public.is_owner()));
+
+alter table public.certificates enable row level security;
+revoke all on public.certificates from anon, authenticated;
+grant select on public.certificates to anon, authenticated;
+grant insert, update, delete on public.certificates to authenticated;
+drop policy if exists "read" on public.certificates;
+drop policy if exists "owner changes" on public.certificates;
+create policy "read" on public.certificates for select to anon, authenticated using (true);
+create policy "owner changes" on public.certificates for all to authenticated
+using ((select public.is_owner())) with check ((select public.is_owner()));
 
 -- File storage: 10 MB per file, pictures and PDFs only.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

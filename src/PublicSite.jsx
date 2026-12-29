@@ -36,16 +36,18 @@ function ProjectTile({ project }) {
   )
 }
 
-const FIRST = 6 // tiles shown before "See more"
+// Tiles shown before "See more". Fewer on phones, where they stack in one long column.
+const firstCount = (id) => (id === 'certificates' || matchMedia('(max-width: 700px)').matches ? 3 : 6)
 
 function TileSection({ id, title, items, text, children }) {
   const [all, setAll] = useState(false)
+  const [first] = useState(() => firstCount(id))
   const grid = useRef(null)
   const focusNew = useRef(false)
   useEffect(() => {
     if (!focusNew.current) return
     focusNew.current = false
-    grid.current.children[FIRST]?.querySelector('a, button')?.focus({ preventScroll: true })
+    grid.current.children[first]?.querySelector('a, button')?.focus({ preventScroll: true })
   }, [all])
   const toggle = () => {
     focusNew.current = !all
@@ -54,9 +56,9 @@ function TileSection({ id, title, items, text, children }) {
   }
   return <section id={id} className="wrap block">
     <h2>{title}</h2>
-    <div className="tiles" ref={grid}>{(all ? items : items.slice(0, FIRST)).map(children)}</div>
-    {items.length > FIRST && <button className="btn quiet more" aria-expanded={all} onClick={toggle}>
-      {all ? text('less_button') : `${text('more_button')} (${items.length - FIRST})`}<Icon name={all ? 'up' : 'down'} /></button>}
+    <div className="tiles" ref={grid}>{(all ? items : items.slice(0, first)).map(children)}</div>
+    {items.length > first && <button className="btn quiet more" aria-expanded={all} onClick={toggle}>
+      {all ? text('less_button') : `${text('more_button')} (${items.length - first})`}<Icon name={all ? 'up' : 'down'} /></button>}
   </section>
 }
 
@@ -91,6 +93,25 @@ function ToTop() {
   return <button className={show ? 'to-top show' : 'to-top'} inert={!show} aria-label="Back to top" onClick={() => scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' })}><Icon name="up" size={24} /></button>
 }
 
+// Which section the visitor is looking at, for the highlight in the menu.
+function useCurrentSection(ids) {
+  const [current, setCurrent] = useState(ids[0])
+  const list = ids.join(' ')
+  useEffect(() => {
+    const check = () => {
+      const found = list.split(' ').filter((id) => document.getElementById(id))
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && scrollY > 0
+      const passed = found.filter((id) => document.getElementById(id).getBoundingClientRect().top < innerHeight * 0.4)
+      setCurrent(atEnd ? found.at(-1) : passed.at(-1) || found[0])
+    }
+    check()
+    addEventListener('scroll', check, { passive: true })
+    addEventListener('resize', check)
+    return () => { removeEventListener('scroll', check); removeEventListener('resize', check) }
+  }, [list])
+  return current
+}
+
 export default function PublicSite({ content, look, toggleMode }) {
   const { mode } = look
   const { settings: s, photos, certificates } = content
@@ -102,12 +123,14 @@ export default function PublicSite({ content, look, toggleMode }) {
   const details = (s.texts?.details || []).filter((d) => d.label && d.value)
   const hasAbout = Boolean(s.about || details.length || photos.length)
   const nav = [['about', text('about_title'), hasAbout], ['projects', text('projects_title'), projects.length], ['certificates', text('certificates_title'), certificates.length], ['resume', text('resume_title'), s.resume_path], ['contact', text('contact_title'), contacts.length]].filter((n) => n[2])
+  const current = useCurrentSection(nav.map(([id]) => id))
 
   return <>
     {isDemo && <p className="demo-bar">Sample content. <a href={'#/' + OWNER_PATH}>Try the owner page</a></p>}
     <header className="top"><div className="wrap top-in">
       {nav.length > 0 && <button className="icon-btn menu-btn" aria-expanded={menu} aria-controls="sections" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}><Icon name={menu ? 'close' : 'menu'} /></button>}
-      <nav id="sections" className={menu ? 'open' : ''} aria-label="Sections" onClick={(e) => { if (e.target.closest('a')) setMenu(false) }}>{nav.map(([id, label]) => <Jump key={id} to={id}>{label}</Jump>)}</nav>
+      <nav id="sections" className={menu ? 'open' : ''} aria-label="Sections" onClick={(e) => { if (e.target.closest('a')) setMenu(false) }}>{nav.map(([id, label]) => <Jump key={id} to={id} aria-current={id === current ? 'location' : undefined}>{label}</Jump>)}</nav>
+      <span className="here" aria-hidden="true">{nav.find(([id]) => id === current)?.[1]}</span>
       <span className="top-tools"><ThemePicker look={look} /><button className="icon-btn mode-btn" onClick={toggleMode} aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}><Icon name={mode === 'dark' ? 'sun' : 'moon'} /></button></span>
     </div></header>
     <main>

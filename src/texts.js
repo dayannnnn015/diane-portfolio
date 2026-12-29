@@ -3,6 +3,7 @@ export const TEXTS = {
   tab_title: ['Browser tab title', ''],
   projects_button: ['Projects button', 'View projects'],
   resume_button: ['Resume button', 'See resume'],
+  about_title: ['About me menu label', 'About me'],
   projects_title: ['Projects heading', 'Projects'],
   more_button: ['See more button', 'See more'],
   less_button: ['See less button', 'See less'],

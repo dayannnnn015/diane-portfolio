@@ -146,8 +146,8 @@ function Overview({ content, show, version }) {
   const { settings: s, photos, projects, certificates } = content
   const [error, setError] = useState('')
   const steps = [
-    ['Add your role or course', s.headline, 'Profile'], ['Write an introduction', s.about, 'Profile'],
-    ['Add an email or a link', s.email || s.links?.length, 'Profile'], ['Add two or more photos for the 3D ring', photos.length > 1, 'Photos'],
+    ['Add your role or course', s.headline, 'Profile'], ['Write your About me', s.about, 'Profile'],
+    ['Add an email or a link', s.email || s.links?.length, 'Profile'], ['Add two or more photos for the carousel', photos.length > 1, 'Photos'],
     ['Add a project', projects.length, 'Projects'], ['Add a certificate', certificates.length, 'Certificates'], ['Upload your resume', s.resume_path, 'Resume'],
   ]
   const left = steps.filter(([, done]) => !done)
@@ -179,10 +179,13 @@ function Overview({ content, show, version }) {
 function Profile({ content: { settings: s }, run, busy }) {
   const [error, setError] = useState('')
   const [links, setLinks] = useState(() => (s.links || []).filter((l) => !kindOf(l)).map((l) => ({ ...l, key: crypto.randomUUID() })))
+  const [details, setDetails] = useState(() => (s.texts?.details?.length ? s.texts.details : ['School', 'Course', 'Skills'].map((label) => ({ label, value: '' }))).map((d) => ({ ...d, key: crypto.randomUUID() })))
+  const changeDetail = (key, patch) => setDetails(details.map((d) => (d.key === key ? { ...d, ...patch } : d)))
   const change = (key, patch) => setLinks(links.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const submit = (e) => {
     e.preventDefault()
     const v = {}
+    v.texts = { ...s.texts, details: details.map((d) => ({ label: d.label.trim(), value: d.value.trim() })).filter((d) => d.label && d.value) }
     for (const key of ['name', 'headline', 'about', 'email']) v[key] = new FormData(e.currentTarget).get(key).trim()
     const form = new FormData(e.currentTarget)
     v.links = []
@@ -205,7 +208,15 @@ function Profile({ content: { settings: s }, run, busy }) {
   return <form className="panel" onSubmit={submit}><h1>Profile</h1>
     <Field label="Name" name="name" defaultValue={s.name} maxLength={80} required />
     <Field label="Role or course" name="headline" defaultValue={s.headline} maxLength={120} />
-    <Field label="Introduction" name="about" defaultValue={s.about} area rows={4} maxLength={600} />
+    <h2>About me</h2>
+    <Field label="About you" name="about" defaultValue={s.about} area rows={6} maxLength={1500} hint="Leave an empty line to start a new paragraph." />
+    <fieldset className="links"><legend>Details</legend>
+      {details.map((d, i) => <div className="link-row" key={d.key}>
+        <input value={d.label} onChange={(e) => changeDetail(d.key, { label: e.target.value })} placeholder="Label" aria-label={`Detail ${i + 1} label`} maxLength={30} />
+        <input value={d.value} onChange={(e) => changeDetail(d.key, { value: e.target.value })} placeholder="Your answer" aria-label={`Detail ${i + 1}`} maxLength={160} />
+        <button type="button" className="btn small quiet" onClick={() => setDetails(details.filter((x) => x.key !== d.key))} aria-label={`Remove detail ${i + 1}`}>Remove</button></div>)}
+      <button type="button" className="btn small quiet" onClick={() => setDetails([...details, { label: '', value: '', key: crypto.randomUUID() }])}>Add detail</button>
+      <small className="muted">Details left blank are not shown.</small></fieldset>
     <h2>Contact and social</h2>
     <p className="muted">These appear in the footer for everyone. Leave a box blank to hide it.</p>
     <Field label="Gmail" name="email" type="email" defaultValue={s.email} placeholder="you@gmail.com" />
@@ -226,7 +237,7 @@ function SiteText({ content: { settings: s }, run, busy }) {
   const submit = (e) => {
     e.preventDefault()
     const texts = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
-    if (s.texts?.font) texts.font = s.texts.font
+    for (const key of Object.keys(s.texts || {})) if (!(key in TEXTS)) texts[key] = s.texts[key] // font and About me details
     run(() => saveSettings({ texts }), 'Site text saved')
   }
   return <form className="panel" onSubmit={submit}><h1>Site text</h1>
@@ -259,19 +270,21 @@ function Photos({ content: { photos }, run, busy }) {
     }, files.length === 1 ? 'Photo added' : `${files.length} photos added`)
   }
   const drop = (e) => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))) }
+  const picker = <input type="file" accept={IMAGES} multiple disabled={busy} aria-label="Add photos" onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; add(files) }} />
   return <section className="panel wide"><h1>Photos</h1>
     <label className={'drop' + (over ? ' over' : '') + (busy ? ' off' : '')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <Icon name="image" size={28} /><strong>{busy ? 'Saving' : 'Add photos'}</strong><span>Choose files or drop them here. Upright photos fit the ring best.</span>
-      <input type="file" accept={IMAGES} multiple disabled={busy} onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; add(files) }} /></label>
-    {photos.length === 1 && <p className="muted">Add one more photo to turn on the 3D ring.</p>}
+      <Icon name="image" size={28} /><strong>{busy ? 'Saving' : 'Add photos'}</strong><span>Choose files or drop them here. Upright photos fit best.</span>
+      {picker}</label>
+    <p className="muted">The carousel beside your name shows them in this order.</p>
     <ul className="photo-grid">{photos.map((p, i) => <li key={p.id} style={{ viewTransitionName: `row-${p.id}` }}>
-      <img src={fileUrl(p.image_path)} alt="" />
+      <span className="photo-pic"><img src={fileUrl(p.image_path)} alt="" /></span>
       <form className="caption" onSubmit={(e) => { e.preventDefault(); const caption = new FormData(e.currentTarget).get('caption'); run(() => saveRow('photos', { id: p.id, caption }), 'Caption saved') }}>
         <input name="caption" defaultValue={p.caption} placeholder="Add a caption" aria-label={`Caption for photo ${i + 1}`} maxLength={140} />
         <button className="btn small quiet" disabled={busy}>Save</button></form>
       <div className="photo-tools"><MoveButtons across list={photos} index={i} table="photos" run={run} busy={busy} name={`photo ${i + 1}`} />
         <DeleteButton busy={busy} onDelete={() => run(async () => { await deleteRow('photos', p.id); await removeFile(p.image_path) }, 'Photo deleted')} /></div>
-    </li>)}</ul></section>
+    </li>)}
+      <li className="add-tile"><label className={busy ? 'off' : ''}><Icon name="plus" size={36} />{picker}</label></li></ul></section>
 }
 
 const KINDS = {

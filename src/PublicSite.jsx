@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Lightbox from './Lightbox.jsx'
 import PdfPages from './PdfPages.jsx'
-import PhotoRing from './PhotoRing.jsx'
+import Carousel from './Carousel.jsx'
 import { contactList } from './contacts.js'
 import { calm, tilt, transition } from './motion.js'
 import Icon from './Icon.jsx'
@@ -79,6 +79,18 @@ function CertificateTile({ cert, onOpen }) {
   </Tag></div>
 }
 
+// Appears after scrolling down and returns to the top of the page.
+function ToTop() {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const check = () => setShow(scrollY > innerHeight * 0.7)
+    check()
+    addEventListener('scroll', check, { passive: true })
+    return () => removeEventListener('scroll', check)
+  }, [])
+  return <button className={show ? 'to-top show' : 'to-top'} inert={!show} aria-label="Back to top" onClick={() => scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' })}><Icon name="up" size={24} /></button>
+}
+
 export default function PublicSite({ content, look, toggleMode }) {
   const { mode } = look
   const { settings: s, photos, certificates } = content
@@ -86,26 +98,31 @@ export default function PublicSite({ content, look, toggleMode }) {
   const text = textFor(s)
   const contacts = contactList(s)
   const [large, setLarge] = useState(null)
-  const nav = [['projects', text('projects_title'), projects.length], ['certificates', text('certificates_title'), certificates.length], ['resume', text('resume_title'), s.resume_path], ['contact', text('contact_title'), s.email || contacts.length]].filter((n) => n[2])
+  const [menu, setMenu] = useState(false)
+  const details = (s.texts?.details || []).filter((d) => d.label && d.value)
+  const hasAbout = Boolean(s.about || details.length || photos.length)
+  const nav = [['about', text('about_title'), hasAbout], ['projects', text('projects_title'), projects.length], ['certificates', text('certificates_title'), certificates.length], ['resume', text('resume_title'), s.resume_path], ['contact', text('contact_title'), contacts.length]].filter((n) => n[2])
 
   return <>
     {isDemo && <p className="demo-bar">Sample content. <a href={'#/' + OWNER_PATH}>Try the owner page</a></p>}
     <header className="top"><div className="wrap top-in">
-      <nav aria-label="Sections">{nav.map(([id, label]) => <Jump key={id} to={id}>{label}</Jump>)}</nav>
+      {nav.length > 0 && <button className="icon-btn menu-btn" aria-expanded={menu} aria-controls="sections" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}><Icon name={menu ? 'close' : 'menu'} /></button>}
+      <nav id="sections" className={menu ? 'open' : ''} aria-label="Sections" onClick={(e) => { if (e.target.closest('a')) setMenu(false) }}>{nav.map(([id, label]) => <Jump key={id} to={id}>{label}</Jump>)}</nav>
       <span className="top-tools"><ThemePicker look={look} /><button className="icon-btn mode-btn" onClick={toggleMode} aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}><Icon name={mode === 'dark' ? 'sun' : 'moon'} /></button></span>
     </div></header>
     <main>
-      <div className="hero"><div className={'wrap hero-in' + (photos.length ? '' : ' alone')}>
+      <div className="hero" id="about"><div className={'wrap hero-in' + (photos.length ? '' : ' alone')}>
         <div className="hero-text">
           <h1>{s.name.split(/\s+/).map((w, i) => <span key={i}><span style={{ '--i': i }}>{w}</span>{' '}</span>)}</h1>
           {s.headline && <p className="headline">{s.headline}</p>}
-          {s.about && <p className="about">{s.about}</p>}
+          {s.about && <p className="about-text">{s.about}</p>}
+          {details.length > 0 && <dl className="facts">{details.map((d, i) => <div key={i}><dt>{d.label}</dt><dd>{d.value}</dd></div>)}</dl>}
           <div className="actions">
             {projects.length > 0 && <Jump to="projects" className="btn on-band">{text('projects_button')}</Jump>}
             {s.resume_path && <Jump to="resume" className="btn on-band quiet">{text('resume_button')}</Jump>}
           </div>
         </div>
-        {photos.length > 0 && <PhotoRing photos={photos} />}
+        {photos.length > 0 && <Carousel photos={photos} onOpen={setLarge} />}
       </div></div>
 
       {projects.length > 0 && <TileSection id="projects" title={text('projects_title')} items={projects} text={text}>{(p) => <ProjectTile key={p.id} project={p} />}</TileSection>}
@@ -125,15 +142,15 @@ export default function PublicSite({ content, look, toggleMode }) {
 
     </main>
     <footer id="contact" className="foot"><div className="wrap">
-      {(s.email || contacts.length > 0) && <div className="contact">
-        <div><h2>{text('contact_title')}</h2>
-          {text('contact_text') && <p>{text('contact_text')}</p>}
-          {s.email && <a className="mail" href={'mailto:' + s.email}><Icon name="mail" size={28} />{s.email}</a>}</div>
-        {contacts.length > 0 && <ul>{contacts.map((c, i) => <li key={i}>
-          <a href={c.href} {...(c.away ? { target: '_blank', rel: 'noopener noreferrer' } : {})}><Icon name={c.icon} size={24} />{c.label}</a></li>)}</ul>}
+      {contacts.length > 0 && <div className="contact">
+        <div><h2>{text('contact_title')}</h2>{text('contact_text') && <p>{text('contact_text')}</p>}</div>
+        <ul>{contacts.map((c, i) => <li key={i}>
+          <a href={c.href} {...(c.away ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+            <Icon name={c.icon} /><span>{c.label}</span><b>{c.value}</b></a></li>)}</ul>
       </div>}
       <p className="sign">{text('footer') || `${s.name}, ${new Date().getFullYear()}`}</p>
     </div></footer>
+    <ToTop />
     <Lightbox item={large} onClose={() => setLarge(null)} />
   </>
 }

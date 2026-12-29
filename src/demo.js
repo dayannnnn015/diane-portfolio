@@ -21,7 +21,7 @@ trailer<</Root 1 0 R>>`
       name: 'Diane Kaye Ancheta',
       headline: 'Your role or course goes here',
       about: 'A short introduction goes here. Two or three sentences about what you do, what you enjoy making and what you are looking for next.',
-      email: 'you@example.com', links: [{ kind: 'phone', label: 'Contact number', url: '0900 000 0000' }, { kind: 'facebook', label: 'Facebook', url: 'https://www.facebook.com/' }, { kind: 'instagram', label: 'Instagram', url: 'https://www.instagram.com/' }, { kind: 'linkedin', label: 'LinkedIn', url: 'https://www.linkedin.com/' }, { kind: 'github', label: 'GitHub', url: 'https://github.com/' }], texts: {},
+      email: 'you@example.com', links: [{ kind: 'phone', label: 'Contact number', url: '0900 000 0000' }, { kind: 'facebook', label: 'Facebook', url: 'https://www.facebook.com/' }, { kind: 'instagram', label: 'Instagram', url: 'https://www.instagram.com/' }, { kind: 'linkedin', label: 'LinkedIn', url: 'https://www.linkedin.com/' }, { kind: 'github', label: 'GitHub', url: 'https://github.com/' }], texts: { details: [{ label: 'School', value: 'Your school' }, { label: 'Course', value: 'Your course' }, { label: 'Skills', value: 'React, Supabase, Tableau, Excel' }] },
       theme: 'navy', default_mode: 'light',
       resume_path: URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' })) + '#pdf',
     },
@@ -29,6 +29,7 @@ trailer<</Root 1 0 R>>`
       { id: 'a', image_path: picture('Your photo 1', '#748CAB', '#3E5C76', '#F0EBD8'), caption: 'Sample caption for the first photo' },
       { id: 'b', image_path: picture('Your photo 2', '#3E5C76', '#748CAB', '#0D1321'), caption: 'Sample caption for the second photo' },
       { id: 'c', image_path: picture('Your photo 3', '#F0EBD8', '#748CAB', '#0D1321'), caption: '' },
+      { id: 'd', image_path: picture('Your photo 4', '#748CAB', '#F0EBD8', '#0D1321'), caption: 'Sample caption for the fourth photo' },
     ],
     projects: ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth'].map((n, i) => ({
       id: 'p' + i, title: `${n} project`, description: 'One or two sentences about what this project does and your part in it.',
